@@ -19,6 +19,8 @@ ENV DOCLING_SERVE_CUSTOM_OCR_PRESETS='{"auto":{"kind":"rapidocr"}}' \
     DOCLING_SERVE_ALLOWED_OCR_PRESETS='["rapidocr"]' \
     DOCLING_SERVE_ALLOWED_OCR_KINDS='["rapidocr"]'
 COPY --chown=1001:0 ./docling_serve/ ./docling_serve/
-COPY ./rapidocr/office_formats/ ./office_formats/
-RUN python -B -m office_formats.install
+# The console script starts outside WORKDIR. The adapter must be importable
+# by queue workers even when Python excludes the current directory.
+COPY ./rapidocr/office_formats/ /opt/app-root/lib/python3.14/site-packages/office_formats/
+RUN python -PB -m office_formats.install && python -PB -c "import office_formats.normalize"
 USER 1001

@@ -4,6 +4,9 @@ image=$1
 fixtures=$(mktemp -d)
 container=docling-check-$$
 cleanup() {
+    if [[ $? != 0 ]]; then
+        docker logs --tail 120 "$container" 2>&1 || true
+    fi
     docker rm -f "$container" >/dev/null 2>&1 || true
     rm -rf "$fixtures"
 }
@@ -13,7 +16,7 @@ chmod 755 "$fixtures"
 opts=(--network none --memory 6g --memory-swap 6g --security-opt=no-new-privileges
       -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=2 -e OPENBLAS_NUM_THREADS=1)
 docker run --rm "${opts[@]}" -v "$fixtures:/fixtures:ro" -v "$PWD/rapidocr/tests:/tests:ro" \
-    --entrypoint python "$image" -B -m unittest discover -s /tests -v
+    --entrypoint python "$image" -PB -m unittest discover -s /tests -v
 docker run -d --name "$container" "${opts[@]}" -e DOCLING_SERVE_ENG_LOC_NUM_WORKERS=1 \
     -e DOCLING_SERVE_ENG_LOC_SHARE_MODELS=true -e DOCLING_SERVE_LOAD_MODELS_AT_BOOT=true \
     -v "$fixtures:/fixtures:ro" "$image"
@@ -22,7 +25,6 @@ for attempt in {1..90}; do
         break
     fi
     if [[ $(docker inspect -f '{{.State.Running}}' "$container") != true || $attempt == 90 ]]; then
-        docker logs "$container"
         exit 1
     fi
     sleep 2
@@ -44,6 +46,9 @@ for preset in ["auto", "rapidocr"]:
     r = requests.post(base + "/v1/convert/file", timeout=120,
         data={"ocr_preset": preset, "to_formats": "md"},
         files={"files": ("test.xls", data, "application/vnd.ms-excel")})
+    print("Excel response", preset, r.status_code, flush=True)
+    if not r.ok:
+        print(r.text[:500], flush=True)
     r.raise_for_status()
     doc = r.json()
     assert doc["status"] == "success", doc.get("errors")
