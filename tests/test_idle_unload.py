@@ -147,7 +147,7 @@ def test_requires_empty_prestart_queue():
         idle.IdleModelUnloader(orch, 1)
 
 
-@pytest.mark.parametrize("torch_kind", ["absent", "unified", "cuda", "cold"])
+@pytest.mark.parametrize("torch_kind", ["absent", "unified", "cpu", "cuda", "cold"])
 def test_allocator_signatures_and_initialized_devices(monkeypatch, torch_kind):
     funcs = {
         name: Mock()
@@ -156,8 +156,12 @@ def test_allocator_signatures_and_initialized_devices(monkeypatch, torch_kind):
     monkeypatch.setattr(idle.ctypes, "CDLL", lambda _: SimpleNamespace(**funcs))
     empty_cache = Mock()
     torch = (
-        SimpleNamespace(accelerator=SimpleNamespace(empty_cache=empty_cache))
-        if torch_kind == "unified"
+        SimpleNamespace(
+            accelerator=SimpleNamespace(
+                empty_cache=empty_cache, is_available=lambda: torch_kind == "unified"
+            )
+        )
+        if torch_kind in ("unified", "cpu")
         else SimpleNamespace(
             cuda=SimpleNamespace(
                 is_initialized=lambda: torch_kind == "cuda", empty_cache=empty_cache
@@ -276,7 +280,8 @@ def test_device_failure_still_purges_native_pages(monkeypatch):
         "torch",
         SimpleNamespace(
             accelerator=SimpleNamespace(
-                empty_cache=Mock(side_effect=RuntimeError("device"))
+                is_available=lambda: True,
+                empty_cache=Mock(side_effect=RuntimeError("device")),
             )
         ),
     )
@@ -336,7 +341,9 @@ async def test_windows_cleanup_runs_once_without_process_symbol_lookup(monkeypat
     monkeypatch.setattr(idle.time, "monotonic", lambda: now)
     collect, empty_cache = Mock(), Mock()
     monkeypatch.setattr(idle.gc, "collect", collect)
-    torch = SimpleNamespace(accelerator=SimpleNamespace(empty_cache=empty_cache))
+    torch = SimpleNamespace(
+        accelerator=SimpleNamespace(empty_cache=empty_cache, is_available=lambda: True)
+    )
     monkeypatch.setattr(
         idle, "sys", SimpleNamespace(platform="win32", modules={"torch": torch})
     )

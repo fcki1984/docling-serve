@@ -30,8 +30,12 @@ def release_memory() -> bool:
     if torch is not None:
         try:
             accelerator = getattr(torch, "accelerator", None)
-            if accelerator is not None and hasattr(accelerator, "empty_cache"):
-                accelerator.empty_cache()  # no-op when its allocator is uninitialized
+            if (
+                accelerator is not None
+                and hasattr(accelerator, "empty_cache")
+                and accelerator.is_available()
+            ):
+                accelerator.empty_cache()
             elif hasattr(torch, "cuda") and torch.cuda.is_initialized():
                 torch.cuda.empty_cache()
         except Exception:

@@ -1,0 +1,56 @@
+name: RapidOCR CPU image
+
+on:
+  push:
+    branches: [rapidocr]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: rapidocr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.repository == 'fcki1984/docling-serve' && github.ref == 'refs/heads/rapidocr'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      IMAGE: ghcr.io/fcki1984/docling-serve
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build Linux amd64 from the pinned upstream image
+        run: |
+          docker build --pull -f Containerfile.rapidocr \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=rapidocr-${GITHUB_SHA::12}" \
+            -t "$IMAGE:$GITHUB_SHA" .
+      - name: Test offline formats and service startup
+        run: bash rapidocr/check-image.sh "$IMAGE:$GITHUB_SHA"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish tested image
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:rapidocr"
+          docker push "$IMAGE:rapidocr"
+          docker image inspect --format='{{.Id}} {{json .RepoDigests}}' "$IMAGE:$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Export a short-lived deployment archive for hosts without package credentials
+        run: |
+          docker save "$IMAGE:$GITHUB_SHA" | zstd -T2 -3 -o "$RUNNER_TEMP/rapidocr.tar.zst"
+          sha256sum "$RUNNER_TEMP/rapidocr.tar.zst"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rapidocr-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/rapidocr.tar.zst
+          compression-level: 0
+          retention-days: 1

@@ -1,0 +1,24 @@
+# The upstream CPU image includes the models, the static UI and the Python runtime.
+# This digest is the multi-architecture build of 0c53a1ab (Docling Serve 1.43.0).
+FROM ghcr.io/docling-project/docling-serve-cpu@sha256:4613d3fbdf00c17d09fc875048df1f9ac3a103a5bcda3ad55463523c60f6f648 AS office
+USER 0
+COPY rapidocr/install-office.sh /tmp/install-office.sh
+RUN /bin/bash /tmp/install-office.sh && rm /tmp/install-office.sh
+
+FROM office AS runtime
+RUN rpm -e tesseract tesseract-langpack-eng tesseract-osd tesseract-tessdata-doc && \
+    python -m pip uninstall -y easyocr tesserocr && \
+    rm -rf "$DOCLING_SERVE_ARTIFACTS_PATH/EasyOcr" && \
+    python -m pip install --no-cache-dir --only-binary=:all: --no-deps \
+    pillow-heif==1.9.0 resvg-py==0.6.0
+# Jobkit uses the literal auto preset when it warms the PDF pipeline.
+# Make it an explicit alias, so it never probes other engines.
+ENV DOCLING_SERVE_CUSTOM_OCR_PRESETS='{"auto":{"kind":"rapidocr"}}' \
+    DOCLING_SERVE_DEFAULT_OCR_PRESET=rapidocr \
+    DOCLING_SERVE_DEFAULT_OCR_KIND=rapidocr \
+    DOCLING_SERVE_ALLOWED_OCR_PRESETS='["rapidocr"]' \
+    DOCLING_SERVE_ALLOWED_OCR_KINDS='["rapidocr"]'
+COPY --chown=1001:0 ./docling_serve/ ./docling_serve/
+COPY ./rapidocr/office_formats/ ./office_formats/
+RUN python -B -m office_formats.install
+USER 1001
