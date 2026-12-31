@@ -1,4 +1,4 @@
-"""Apply one version-checked integration point during the container build."""
+"""Apply version-checked input and worksheet fixes during the container build."""
 
 from importlib.metadata import version
 from pathlib import Path
@@ -37,5 +37,28 @@ if (
         "Review the Docling format integration before updating the base."
     )
 updated = text.replace(anchor, hook)
+compile(updated, str(path), "exec")
+path.write_text(updated, encoding="utf-8")
+
+# A sheet group emits all its tables at once. The general page walker then
+# sees the first cell's page number too late, after it emitted the next sheet.
+# Serialize each visible group with the same options and separate the groups.
+path = Path(get_path("purelib")) / "docling_core/types/doc/document.py"
+text = path.read_text(encoding="utf-8")
+anchor = r"""        ser_res = serializer.serialize()
+
+        if delim != "\n\n":"""
+hook = r"""        if page_break_placeholder and page_no is None and doc.groups and doc.groups[0].label == GroupLabel.SHEET:
+            sheets = [ref.resolve(doc) for ref in doc.body.children]
+            if sheets and all(isinstance(s, GroupItem) and s.label == GroupLabel.SHEET for s in sheets):
+                return ("\n\n" + page_break_placeholder + "\n\n").join(
+                    serializer.serialize(item=sheet).text
+                    for sheet in sheets
+                    if sheet.content_layer in my_layers
+                )
+"""
+if version("docling-core") != "2.110.0" or text.count(anchor) != 1 or hook in text:
+    raise RuntimeError("Review Excel Markdown pagination before updating Docling Core.")
+updated = text.replace(anchor, hook + anchor)
 compile(updated, str(path), "exec")
 path.write_text(updated, encoding="utf-8")

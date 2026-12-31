@@ -44,13 +44,3 @@ jobs:
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:rapidocr"
           docker push "$IMAGE:rapidocr"
           docker image inspect --format='{{.Id}} {{json .RepoDigests}}' "$IMAGE:$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Export a short-lived deployment archive for hosts without package credentials
-        run: |
-          docker save "$IMAGE:$GITHUB_SHA" | zstd -T2 -3 -o "$RUNNER_TEMP/rapidocr.tar.zst"
-          sha256sum "$RUNNER_TEMP/rapidocr.tar.zst"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rapidocr-amd64-${{ github.sha }}
-          path: ${{ runner.temp }}/rapidocr.tar.zst
-          compression-level: 0
-          retention-days: 1

@@ -66,6 +66,32 @@ class ConversionTests(unittest.TestCase):
                 with self.subTest(extension=ext):
                     self.assertIn(marker, self.convert(f"test.{ext}", b.getvalue()))
 
+    def test_markdown_breaks_between_worksheets(self):
+        book = Workbook()
+        for i in range(6):
+            sheet = book.active if i == 0 else book.create_sheet()
+            sheet.append(["Title", "Value"])
+            sheet.append([f"Marker{i}", i])
+            if i == 2:
+                sheet.sheet_state = "hidden"
+        buf = BytesIO()
+        book.save(buf)
+        for ext in ("xlsx", "et"):
+            result = self.converter.convert(stream(f"book.{ext}", buf.getvalue()))
+            doc = result.document
+            for compact in (True, False):
+                plain = doc.export_to_markdown(compact_tables=compact)
+                md = doc.export_to_markdown(
+                    page_break_placeholder="<!-- split -->", compact_tables=compact
+                )
+                pages = md.split("<!-- split -->")
+                self.assertEqual(len(pages), 5)
+                self.assertNotIn("Marker2", md)
+                for i, part in zip((0, 1, 3, 4, 5), pages, strict=True):
+                    self.assertIn(f"Marker{i}", part)
+                    self.assertEqual(part.count("Marker"), 1)
+                self.assertEqual(md.replace("\n\n<!-- split -->", ""), plain)
+
     def test_ofd_and_batch_isolation(self):
         data = archive(sample())
         self.assertIn("第一页正文", self.convert("file.ofd", data))

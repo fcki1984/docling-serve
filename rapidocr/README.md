@@ -10,8 +10,7 @@ Push a reviewed change to `rapidocr`. The [workflow](../.github/workflows/rapido
 builds the image and runs offline conversion tests before it publishes to GHCR.
 Use `ghcr.io/fcki1984/docling-serve:<full-commit-sha>` for deployments.
 The moving `rapidocr` tag follows the most recent passing build.
-The one-day workflow artifact contains the same tested image for hosts without
-GHCR access. Compare its checksum with the job log before loading it.
+For a fixed deployment, use the GHCR digest from the publication log.
 
 Keep the existing model cache, CPU and memory settings, service URL and idle
 timeout. The CPU cleanup fix is in the image. Remove any bind mount that
@@ -22,6 +21,8 @@ Compose configuration until the new service passes the readiness and file tests.
 
 - LibreOffice runs headless with Docling's isolated profile for DOC, XLS, PPT,
   RTF and related templates. The image includes Noto Sans CJK.
+- For Markdown with a page separator, the service places the separator
+  between visible worksheets so that Open WebUI can cite the correct sheet.
 - WPS, ET, DPS and related templates must contain compatible Office binary
   or Office Open XML data. XLSB uses the LibreOffice Calc import filter.
   Encrypted files and proprietary variants may require export to modern Office.
