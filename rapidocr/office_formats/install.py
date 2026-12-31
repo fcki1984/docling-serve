@@ -62,3 +62,23 @@ if version("docling-core") != "2.110.0" or text.count(anchor) != 1 or hook in te
 updated = text.replace(anchor, hook + anchor)
 compile(updated, str(path), "exec")
 path.write_text(updated, encoding="utf-8")
+
+# Keep the normal manager's input checks, policy, converter cache and export.
+# The same pipeline class serves images, which take the unmodified fast path.
+path = Path(get_path("purelib")) / "docling_jobkit/convert/manager.py"
+text = path.read_text(encoding="utf-8")
+anchor = """            pdf_format_option = PdfFormatOption(
+                pipeline_options=pipeline_options,
+                backend=backend,
+            )"""
+hook = """            from office_formats.pdf_batches import BatchedPdfPipeline
+            pdf_format_option = PdfFormatOption(
+                pipeline_cls=BatchedPdfPipeline,
+                pipeline_options=pipeline_options,
+                backend=backend,
+            )"""
+if version("docling-jobkit") != "3.11.0" or text.count(anchor) != 1 or hook in text:
+    raise RuntimeError("Review PDF batching before updating Docling Jobkit.")
+updated = text.replace(anchor, hook)
+compile(updated, str(path), "exec")
+path.write_text(updated, encoding="utf-8")

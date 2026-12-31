@@ -50,3 +50,30 @@ Refresh both LibreOffice checksums from The Document Foundation if the
 release changes. The workflow verifies public fixtures, multi-document
 failure handling, CPU cleanup, startup, OCR settings and Excel conversion.
 It needs no production connection or credentials.
+
+## Long PDF processing
+
+The standard PDF pipeline converts at most 30 requested pages at a time
+inside one conversion task. A range of 30 pages or less uses the original
+pipeline. Images and VLM conversions keep their existing behavior.
+
+Each range runs the configured OCR, layout, table and enrichment stages.
+The worker merges the structured document in source order before exporting
+Markdown and JSON. Source page numbers survive a non-default page range.
+Parsed pages, intermediate predictions and render caches are released
+between batches. The input, final document and any explicitly requested
+output images still need memory. Heading structure, lists and tables that
+span a boundary can be interrupted at that boundary.
+
+An incomplete or failed batch gets one more attempt. A policy rejection,
+unavailable source or expired document deadline stops the conversion.
+The client receives a failure if a range still fails, so it cannot index
+an incomplete document. Finished batches are reused within the job.
+A new upload or a worker restart starts a new job. Remote picture
+descriptions in the failed range may be requested again.
+
+Open WebUI polls the asynchronous API. Its Docling API timeout includes
+queueing and all batches together. Set it in the document settings
+(for example, 3600 seconds). The server's synchronous wait setting
+does not extend this client deadline. A client timeout can leave the job
+running on the server. Avoid submitting duplicate long jobs while it runs.
